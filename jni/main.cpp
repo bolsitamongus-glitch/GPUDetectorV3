@@ -29,6 +29,7 @@ static void LogError(const char* message)
     __android_log_print(ANDROID_LOG_ERROR, kTag, "%s", message);
 }
 static bool gCaptured = false;
+static int gOverlayId = 0;
 static bool gLogPathReady = false;
 static char gLogPath[512] = {0};
 static uint32_t gFrames = 0;
@@ -161,6 +162,13 @@ static void CaptureGPU()
     LogLine("GL_EXTENSIONS: %s", extensions);
     LogLine("=====================================");
     gCaptured = true;
+    if (aml != NULL && gOverlayId != 0)
+    {
+        char overlay[512];
+        snprintf(overlay, sizeof(overlay), "GPU DETECTOR V3\\n%s\\nOpenGL: %s",
+                 GLString(GL_RENDERER), GLString(GL_VERSION));
+        aml->SetOverlayText(gOverlayId, overlay);
+    }
     clock_gettime(CLOCK_MONOTONIC, &gFpsStart);
     gFrames = 0;
 }
@@ -177,7 +185,15 @@ static void UpdateFPS()
 
     if (elapsed >= 5.0)
     {
-        LogLine("FPS_AVERAGE_5S: %.2f", static_cast<double>(gFrames) / elapsed);
+        const double fps = static_cast<double>(gFrames) / elapsed;
+        LogLine("FPS_AVERAGE_5S: %.2f", fps);
+        if (aml != NULL && gOverlayId != 0)
+        {
+            char overlay[512];
+            snprintf(overlay, sizeof(overlay), "GPU DETECTOR V3\\n%s\\nOpenGL: %s\\nFPS: %.1f",
+                     GLString(GL_RENDERER), GLString(GL_VERSION), fps);
+            aml->SetOverlayText(gOverlayId, overlay);
+        }
         gFrames = 0;
         gFpsStart = now;
     }
@@ -204,6 +220,12 @@ ON_MOD_PRELOAD()
 ON_MOD_LOAD()
 {
     LogInfo("GPUDetectorV3: initializing for GTA SA Android");
+    if (aml != NULL)
+    {
+        gOverlayId = aml->AddOverlayText("GPU DETECTOR V3\\nEsperando contexto OpenGL...", 0.02f, 0.03f);
+        if (gOverlayId != 0) aml->ShowOverlay(gOverlayId, 250, OVERLAY_SLIDE_NONE, 0);
+        else LogError("AML overlay could not be created");
+    }
     const uintptr_t eglHandle = aml->GetLib("libEGL.so");
     if (eglHandle == 0)
     {
@@ -231,5 +253,7 @@ ON_MOD_LOAD()
 
 ON_MOD_UNLOAD()
 {
+    if (aml != NULL && gOverlayId != 0) aml->RemoveOverlay(gOverlayId);
+    gOverlayId = 0;
     LogInfo("GPUDetectorV3 unloading");
 }
