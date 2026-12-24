@@ -218,7 +218,7 @@ ON_MOD_LOAD()
         return;
     }
 
-    const bool hooked = aml->Hook(reinterpret_cast<void*>(eglHandle),
+    const bool hooked = aml->Hook(eglSymbol,
                                   reinterpret_cast<void*>(HookEglSwapBuffers),
                                   reinterpret_cast<void**>(&gOriginalEglSwapBuffers));
     if (!hooked || gOriginalEglSwapBuffers == NULL)
