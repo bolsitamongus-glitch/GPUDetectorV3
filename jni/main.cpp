@@ -1,5 +1,4 @@
 #include <mod/amlmod.h>
-#include <mod/logger.h>
 
 #include <EGL/egl.h>
 #include <GLES2/gl2.h>
@@ -19,6 +18,16 @@ BEGIN_DEPLIST()
 END_DEPLIST()
 
 static const char* kTag = "GPUDetectorV3";
+
+static void LogInfo(const char* message)
+{
+    __android_log_print(ANDROID_LOG_INFO, kTag, "%s", message);
+}
+
+static void LogError(const char* message)
+{
+    __android_log_print(ANDROID_LOG_ERROR, kTag, "%s", message);
+}
 static bool gCaptured = false;
 static bool gLogPathReady = false;
 static char gLogPath[512] = {0};
@@ -189,23 +198,23 @@ static EGLBoolean HookEglSwapBuffers(EGLDisplay display, EGLSurface surface)
 
 ON_MOD_PRELOAD()
 {
-    logger->SetTag("GPUDetectorV3");
+    LogInfo("GPUDetectorV3 preload");
 }
 
 ON_MOD_LOAD()
 {
-    logger->Info("GPUDetectorV3: initializing for GTA SA Android");
+    LogInfo("GPUDetectorV3: initializing for GTA SA Android");
     const uintptr_t eglHandle = aml->GetLib("libEGL.so");
     if (eglHandle == 0)
     {
-        logger->Error("libEGL.so not loaded; EGL hook not installed");
+        LogError("libEGL.so not loaded; EGL hook not installed");
         return;
     }
 
     void* eglSymbol = reinterpret_cast<void*>(aml->GetSym(eglHandle, "eglSwapBuffers"));
     if (eglSymbol == NULL)
     {
-        logger->Error("eglSwapBuffers symbol not found");
+        LogError("eglSwapBuffers symbol not found");
         return;
     }
 
@@ -214,13 +223,13 @@ ON_MOD_LOAD()
                                   reinterpret_cast<void**>(&gOriginalEglSwapBuffers));
     if (!hooked || gOriginalEglSwapBuffers == NULL)
     {
-        logger->Error("AML could not install eglSwapBuffers hook");
+        LogError("AML could not install eglSwapBuffers hook");
         return;
     }
-    logger->Info("eglSwapBuffers hook installed");
+    LogInfo("eglSwapBuffers hook installed");
 }
 
 ON_MOD_UNLOAD()
 {
-    logger->Info("GPUDetectorV3 unloading");
+    LogInfo("GPUDetectorV3 unloading");
 }
