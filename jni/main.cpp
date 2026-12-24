@@ -174,16 +174,17 @@ static void UpdateFPS()
     }
 }
 
-DECL_HOOK(EGLBoolean, eglSwapBuffers, EGLDisplay display, EGLSurface surface)
-{
-    const EGLBoolean result = eglSwapBuffers(display, surface);
+typedef EGLBoolean (*EglSwapBuffersFn)(EGLDisplay, EGLSurface);
+static EglSwapBuffersFn gOriginalEglSwapBuffers = NULL;
 
-    if (result == EGL_TRUE && eglGetCurrentContext() != EGL_NO_CONTEXT)
+static EGLBoolean HookEglSwapBuffers(EGLDisplay display, EGLSurface surface)
+{
+    if (eglGetCurrentContext() != EGL_NO_CONTEXT)
     {
         CaptureGPU();
         if (gCaptured) UpdateFPS();
     }
-    return result;
+    return gOriginalEglSwapBuffers ? gOriginalEglSwapBuffers(display, surface) : EGL_FALSE;
 }
 
 ON_MOD_PRELOAD()
@@ -194,15 +195,29 @@ ON_MOD_PRELOAD()
 ON_MOD_LOAD()
 {
     logger->Info("GPUDetectorV3: initializing for GTA SA Android");
-    void* eglHandle = aml->GetLibHandle("libEGL.so");
-    if (eglHandle == NULL)
+    const uintptr_t eglHandle = aml->GetLib("libEGL.so");
+    if (eglHandle == 0)
     {
-        logger->Error("libEGL.so handle not found; EGL hook not installed");
+        logger->Error("libEGL.so not loaded; EGL hook not installed");
         return;
     }
 
-    HOOKSYM(eglSwapBuffers, eglHandle, "eglSwapBuffers");
-    logger->Info("EGL swap hook installation requested");
+    void* eglSymbol = reinterpret_cast<void*>(aml->GetSym(eglHandle, "eglSwapBuffers"));
+    if (eglSymbol == NULL)
+    {
+        logger->Error("eglSwapBuffers symbol not found");
+        return;
+    }
+
+    const bool hooked = aml->Hook(reinterpret_cast<void*>(eglHandle),
+                                  reinterpret_cast<void*>(HookEglSwapBuffers),
+                                  reinterpret_cast<void**>(&gOriginalEglSwapBuffers));
+    if (!hooked || gOriginalEglSwapBuffers == NULL)
+    {
+        logger->Error("AML could not install eglSwapBuffers hook");
+        return;
+    }
+    logger->Info("eglSwapBuffers hook installed");
 }
 
 ON_MOD_UNLOAD()
