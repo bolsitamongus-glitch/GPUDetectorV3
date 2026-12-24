@@ -1,0 +1,56 @@
+name: Build GPUDetectorV3
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Android ARM32
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Android SDK and NDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: ndk;27.2.12479018
+
+      - name: Fetch AML headers
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/RusJJ/AndroidModLoader.git "$RUNNER_TEMP/AndroidModLoader"
+          mkdir -p jni/include
+          cp -R "$RUNNER_TEMP/AndroidModLoader/mod" jni/include/mod
+
+      - name: Build ARM32 shared library
+        shell: bash
+        run: |
+          set -euo pipefail
+          NDK="$ANDROID_HOME/ndk/27.2.12479018"
+          mkdir -p artifacts
+          "$NDK/ndk-build" \
+            NDK_PROJECT_PATH="$GITHUB_WORKSPACE" \
+            APP_BUILD_SCRIPT="$GITHUB_WORKSPACE/jni/Android.mk" \
+            NDK_APPLICATION_MK="$GITHUB_WORKSPACE/jni/Application.mk" \
+            APP_ABI=armeabi-v7a \
+            NDK_OUT="$GITHUB_WORKSPACE/build/obj" \
+            NDK_LIBS_OUT="$GITHUB_WORKSPACE/artifacts"
+
+          test -f artifacts/armeabi-v7a/libGPUDetectorV3.so
+          file artifacts/armeabi-v7a/libGPUDetectorV3.so
+          readelf -h artifacts/armeabi-v7a/libGPUDetectorV3.so
+
+      - name: Upload ARM32 library
+        uses: actions/upload-artifact@v4
+        with:
+          name: GPUDetectorV3-ARM32
+          path: artifacts/armeabi-v7a/libGPUDetectorV3.so
+          if-no-files-found: error
